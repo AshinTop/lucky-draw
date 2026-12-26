@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>随机抽签实验 · Ashin Lab</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      width: min(1160px, 92%);
+      background: #0a1016;
+      color: #f2f6fb;
+      font:
+        16px/1.6 system-ui,
+        sans-serif;
+      --ice: #8ff2ce;
+    }
+    header,
+    footer,
+    label,
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header,
+    footer {
+      padding: 22px 0;
+      font: 13px monospace;
+      letter-spacing: 0.12em;
+    }
+    a,
+    output,
+    b,
+    small {
+      color: var(--ice);
+    }
+    a {
+      text-decoration: none;
+    }
+    h1 {
+      font-size: clamp(30px, 5vw, 58px);
+      letter-spacing: -0.04em;
+      margin: 25px 0 0;
+    }
+    p,
+    footer,
+    span {
+      color: #aec0ce;
+    }
+    p {
+      margin: 8px 0 26px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 310px;
+      border: 1px solid #2b3a44;
+      border-radius: 24px;
+      overflow: hidden;
+      background: #101a23;
+    }
+    section {
+      position: relative;
+      display: grid;
+      place-items: center;
+      min-height: 460px;
+      min-width: 0;
+      background: radial-gradient(ellipse, #20344b, #0b131c 74%);
+    }
+    aside {
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 19px;
+      border-left: 1px solid #2b3a44;
+      min-width: 0;
+    }
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+      max-width: 100%;
+      accent-color: var(--ice);
+    }
+    input[type="range"],
+    textarea,
+    audio {
+      width: 100%;
+    }
+    button,
+    select,
+    textarea,
+    input[type="number"] {
+      border: 1px solid #405566;
+      background: #192937;
+      color: white;
+      border-radius: 11px;
+      padding: 10px 13px;
+    }
+    button {
+      cursor: pointer;
+      min-height: 44px;
+    }
+    button:hover,
+    button[aria-pressed="true"] {
+      border-color: var(--ice);
+    }
+    button.primary {
+      background: var(--ice);
+      color: #0d2330;
+      font-weight: 700;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+      touch-action: none;
+    }
+    strong {
+      font-size: clamp(28px, 6vw, 72px);
+      overflow-wrap: anywhere;
+      max-width: 90%;
+      text-align: center;
+    }
+    article {
+      width: 90%;
+      padding: 20px 0;
+    }
+    article button {
+      display: block;
+      width: 100%;
+      margin: 10px auto;
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    small {
+      line-height: 1.7;
+    }
+    nav a {
+      padding: 8px;
+      letter-spacing: 0;
+    }
+    nav a[aria-current] {
+      color: white;
+      border-bottom: 2px solid var(--ice);
+    }
+    @media (max-width: 760px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      section {
+        min-height: 320px;
+      }
+      aside {
+        border: 0;
+        border-top: 1px solid #2b3a44;
+        padding: 18px;
+      }
+      header {
+        padding-bottom: 0;
+      }
+      nav {
+        gap: 1px;
+      }
+      h1 {
+        margin-top: 12px;
+      }
+    }
+  </style>
+  <header>
+    <a href="https://www.ashin.top/">ASHIN / LAB</a
+    ><span>INTERACTIVE STUDIES</span>
+  </header>
+  <h1>随机抽签实验</h1>
+  <p>每行输入一个名字。锁定名单后，本轮只能揭晓一次。</p>
+  <main>
+    <section><strong aria-live="polite">等待锁定</strong></section>
+    <aside>
+      <label
+        >候选名单<textarea rows="5">
+小林
+小周
+小陈
+小王</textarea></label
+      ><label><input type="checkbox" checked />延迟一秒揭晓</label
+      ><button class="primary" id="lock">锁定名单</button
+      ><button id="draw" hidden>揭晓</button
+      ><button id="again" hidden>原名单再抽</button
+      ><button id="edit" hidden>返回编辑</button
+      ><small id="status" aria-live="polite"></small>
+    </aside>
+  </main>
+  <footer>
+    <span>EXPERIMENT / 05</span
+    ><a href="https://github.com/AshinTop/lucky-draw/tree/feat/ashin-lab"
+      >GitHub ↗</a
+    >
+  </footer>
+  <script type="module">
+    const $ = (s) => document.querySelector(s);
+    const val = (id) => Number($("#" + id).value);
+    for (const r of document.querySelectorAll("input[type=range]")) {
+      const display = () => (r.previousElementSibling.textContent = r.value);
+      r.addEventListener("input", display);
+      display();
+    }
+    // Adapted from vitozyf/lucky-draw src/helper/algorithm.js. Keep equal odds for every locked entry.
+    const list = $("textarea"),
+      delay = $("input"),
+      result = $("strong"),
+      status = $("#status");
+    let names = [],
+      phase,
+      round = 0;
+    function change(next) {
+      phase = next;
+      list.disabled = delay.disabled = next !== "edit";
+      for (const [id, states] of Object.entries({
+        lock: ["edit"],
+        draw: ["ready"],
+        edit: ["ready", "done"],
+        again: ["done"],
+      }))
+        $("#" + id).hidden = !states.includes(next);
+    }
+    function ready() {
+      result.textContent = names.length + " 人就绪";
+      status.textContent = "名单已锁定";
+      change("ready");
+    }
+    $("#lock").onclick = () => {
+      names = list.value
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (names.length < 2 || new Set(names).size !== names.length) {
+        status.textContent = "请填写至少两个不重复的名字";
+        return;
+      }
+      ready();
+    };
+    $("#draw").onclick = () => {
+      if (phase !== "ready") return;
+      change("drawing");
+      const buffer = new Uint32Array(1),
+        limit = 2 ** 32 - (2 ** 32 % names.length);
+      do {
+        crypto.getRandomValues(buffer);
+      } while (buffer[0] >= limit);
+      const winner = names[buffer[0] % names.length];
+      result.textContent = "···";
+      setTimeout(
+        () => {
+          result.textContent = winner;
+          status.textContent =
+            "第 " + ++round + " 轮 · " + names.length + " 人参与";
+          change("done");
+        },
+        delay.checked ? 1000 : 0,
+      );
+    };
+    $("#again").onclick = ready;
+    $("#edit").onclick = () => {
+      change("edit");
+      result.textContent = "等待锁定";
+      status.textContent = "";
+      list.focus();
+    };
+    change("edit");
+  </script>
+</html>
